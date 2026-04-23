@@ -22,6 +22,24 @@ router.post('/performance', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+router.put('/performance/:id', async (req, res) => {
+  try {
+    const { date_from, date_to, impressions, members_reached, followers } = req.body;
+    const result = await pool.query(
+      `UPDATE performance_snapshots SET date_from=$1, date_to=$2, impressions=$3, members_reached=$4, followers=$5 WHERE id=$6 RETURNING *`,
+      [date_from, date_to, impressions || 0, members_reached || 0, followers || 0, req.params.id]
+    );
+    res.json(result.rows[0]);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+router.delete('/performance/:id', async (req, res) => {
+  try {
+    await pool.query('DELETE FROM performance_snapshots WHERE id=$1', [req.params.id]);
+    res.json({ success: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 router.post('/post/:postId', async (req, res) => {
   try {
     const { impressions, likes, comments } = req.body;
@@ -95,20 +113,76 @@ router.get('/insights/:clientId', async (req, res) => {
 
 router.get('/dashboard-stats', async (req, res) => {
   try {
-    const clients = await pool.query('SELECT COUNT(*) as count FROM clients');
+    const { client_id } = req.query;
+    
+    let clientsCount, postsThisMonth, scheduled, recentAlerts, totalFollowers, pendingTasks;
     const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0];
-    const postsThisMonth = await pool.query(`SELECT COUNT(*) as count FROM posts WHERE created_at >= $1`, [monthStart]);
-    const scheduled = await pool.query(`SELECT p.*, c.name as client_name FROM posts p LEFT JOIN clients c ON p.client_id = c.id WHERE p.status = 'scheduled' AND p.scheduled_date >= CURRENT_DATE ORDER BY p.scheduled_date ASC LIMIT 10`);
-    const recentAlerts = await pool.query(`SELECT a.*, c.name as client_name FROM alerts a LEFT JOIN clients c ON a.client_id = c.id WHERE a.is_read = false ORDER BY a.created_at DESC LIMIT 10`);
-    const totalFollowers = await pool.query(`SELECT SUM(followers) as total FROM (SELECT DISTINCT ON (client_id) followers FROM performance_snapshots ORDER BY client_id, date_to DESC) sub`);
-    const pendingTasks = await pool.query(`SELECT COUNT(*) as count FROM tasks WHERE status != 'complete'`);
+    
+    if (client_id) {
+      clientsCount = 1;
+      const pm = await pool.query(`SELECT COUNT(*) as count FROM posts WHERE created_at >= $1 AND client_id = $2`, [monthStart, client_id]);
+      postsThisMonth = pm.rows[0].count;
+      
+      const sc = await pool.query(`SELECT p.*, c.name as client_name FROM posts p LEFT JOIN clients c ON p.client_id = c.id WHERE p.status = 'scheduled' AND p.scheduled_date >= CURRENT_DATE AND p.client_id = $1 ORDER BY p.scheduled_date ASC LIMIT 10`, [client_id]);
+      scheduled = sc.rows;
+      
+      const ra = await pool.query(`SELECT a.*, c.name as client_name FROM alerts a LEFT JOIN clients c ON a.client_id = c.id WHERE a.is_read = false AND a.client_id = $1 ORDER BY a.created_at DESC LIMIT 10`, [client_id]);
+      recentAlerts = ra.rows;
+      
+      const tf = await pool.query(`SELECT followers as total FROM performance_snapshots WHERE client_id = $1 ORDER BY date_to DESC LIMIT 1`, [client_id]);
+      totalFollowers = tf.rows[0]?.total || 0;
+      
+      const pt = await pool.query(`SELECT COUNT(*) as count FROM tasks WHERE status != 'complete' AND client_id = $1`, [client_id]);
+      pendingTasks = pt.rows[0].count;
+    } else {
+      const cQuery = await pool.query('SELECT COUNT(*) as count FROM clients');
+      clientsCount = cQuery.rows[0].count;
+      
+      const pm = await pool.query(`SELECT COUNT(*) as count FROM posts WHERE created_at >= $1`, [monthStart]);
+      postsThisMonth = pm.rows[0].count;
+      
+      const sc = await pool.query(`SELECT p.*, c.name as client_name FROM posts p LEFT JOIN clients c ON p.client_id = c.id WHERE p.status = 'scheduled' AND p.scheduled_date >= CURRENT_DATE ORDER BY p.scheduled_date ASC LIMIT 10`);
+      scheduled = sc.rows;
+      
+      const ra = await pool.query(`SELECT a.*, c.name as client_name FROM alerts a LEFT JOIN clients c ON a.client_id = c.id WHERE a.is_read = false ORDER BY a.created_at DESC LIMIT 10`);
+      recentAlerts = ra.rows;
+      
+      const tf = await pool.query(`SELECT SUM(followers) as total FROM (SELECT DISTINCT ON (client_id) followers FROM performance_snapshots ORDER BY client_id, date_to DESC) sub`);
+      totalFollowers = tf.rows[0]?.total || 0;
+      
+      const pt = await pool.query(`SELECT COUNT(*) as count FROM tasks WHERE status != 'complete'`);
+      pendingTasks = pt.rows[0].count;
+    }
+
+    // Fetch impression history for the last 30 days
+    let impressionHistory;
+    if (client_id) {
+      const ih = await pool.query(`SELECT date_to, impressions FROM performance_snapshots WHERE client_id = $1 ORDER BY date_to DESC LIMIT 30`, [client_id]);
+      impressionHistory = ih.rows.map(r => ({ ...r, impressions: parseInt(r.impressions || 0) })).reverse();
+    } else {
+      const ih = await pool.query(`SELECT date_to, SUM(impressions) as impressions FROM performance_snapshots GROUP BY date_to ORDER BY date_to DESC LIMIT 30`);
+      impressionHistory = ih.rows.map(r => ({ ...r, impressions: parseInt(r.impressions || 0) })).reverse();
+    }
+
+    // Fetch payment overview
+    let paymentStats;
+    if (client_id) {
+      const ps = await pool.query(`SELECT SUM(amount_expected) as expected, SUM(amount_received) as received FROM client_payments WHERE client_id = $1`, [client_id]);
+      paymentStats = { expected: parseFloat(ps.rows[0].expected || 0), received: parseFloat(ps.rows[0].received || 0) };
+    } else {
+      const ps = await pool.query(`SELECT SUM(amount_expected) as expected, SUM(amount_received) as received FROM client_payments`);
+      paymentStats = { expected: parseFloat(ps.rows[0].expected || 0), received: parseFloat(ps.rows[0].received || 0) };
+    }
+
     res.json({
-      totalClients: parseInt(clients.rows[0].count),
-      postsThisMonth: parseInt(postsThisMonth.rows[0].count),
-      upcomingPosts: scheduled.rows,
-      alerts: recentAlerts.rows,
-      totalFollowers: parseInt(totalFollowers.rows[0].total || 0),
-      pendingTasks: parseInt(pendingTasks.rows[0].count)
+      totalClients: parseInt(clientsCount),
+      postsThisMonth: parseInt(postsThisMonth),
+      upcomingPosts: scheduled,
+      alerts: recentAlerts,
+      totalFollowers: parseInt(totalFollowers),
+      pendingTasks: parseInt(pendingTasks),
+      impressionHistory,
+      paymentStats
     });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });

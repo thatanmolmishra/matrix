@@ -1,87 +1,198 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-@layer base {
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  body {
-    font-family: 'Inter', system-ui, sans-serif;
-    background: #0a0a0f;
-    color: #e4e4e7;
-    overflow-x: hidden;
-  }
-  ::-webkit-scrollbar { width: 6px; }
-  ::-webkit-scrollbar-track { background: #12121a; }
-  ::-webkit-scrollbar-thumb { background: #27272a; border-radius: 3px; }
-  ::-webkit-scrollbar-thumb:hover { background: #00ff41; }
+:root {
+  --li-blue: #0A66C2;
+  --li-blue-hover: #004182;
+  --li-blue-light: #E8F0FE;
+  --li-green: #057642;
+  --li-orange: #E16745;
+  --li-bg: #F4F2EE;
+  --li-card: #FFFFFF;
+  --li-border: #E0E0E0;
+  --li-text-primary: #191919;
+  --li-text-secondary: #666666;
+  --li-text-muted: #999999;
+  --li-sidebar-bg: #FFFFFF;
+  --li-hover: #F5F5F5;
+  --li-success: #057642;
+  --li-danger: #CC1016;
+  --li-warning: #E7A33E;
 }
+
+* { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: var(--li-bg);
+  color: var(--li-text-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+  /* Safe area support for notched phones */
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Prevent iOS zoom on inputs */
+@media screen and (max-width: 768px) {
+  input, select, textarea { font-size: 16px !important; }
+}
+
+/* Slide-up animation for mobile modals */
+@keyframes slideUp {
+  from { transform: translateY(100%); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.animate-slideUp {
+  animation: slideUp 0.25s ease-out;
+}
+
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #ccc; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #aaa; }
 
 @layer components {
-  .glass-card {
-    @apply bg-dark-800/80 backdrop-blur-xl border border-white/[0.06] rounded-xl;
+  /* Cards */
+  .card, .li-card, .glass-card {
+    @apply bg-white rounded-xl border border-black/[0.12] overflow-hidden shadow-sm;
   }
-  .glass-card-hover {
-    @apply glass-card hover:border-matrix-500/30 hover:shadow-[0_0_30px_rgba(0,255,65,0.05)] transition-all duration-300;
+
+  .card-hover, .li-card-hover, .glass-card-hover {
+    @apply bg-white rounded-xl border border-black/[0.12] overflow-hidden shadow-sm transition-all duration-300 hover:shadow-xl hover:border-black/[0.2];
   }
-  .glow-text {
-    text-shadow: 0 0 20px rgba(0,255,65,0.3), 0 0 40px rgba(0,255,65,0.1);
-  }
+
+  /* Buttons */
   .btn-primary {
-    @apply bg-matrix-500 text-dark-900 font-semibold px-5 py-2.5 rounded-lg hover:bg-matrix-400 hover:shadow-[0_0_20px_rgba(0,255,65,0.3)] transition-all duration-200 text-sm;
+    @apply px-5 py-2.5 bg-[var(--li-blue)] text-white rounded-full text-sm font-semibold
+    hover:bg-[var(--li-blue-hover)] transition-all duration-200 cursor-pointer
+    disabled:opacity-50 disabled:cursor-not-allowed border border-transparent;
   }
+
   .btn-secondary {
-    @apply bg-dark-700 text-dark-100 font-medium px-5 py-2.5 rounded-lg border border-white/[0.06] hover:border-matrix-500/30 transition-all duration-200 text-sm;
+    @apply px-5 py-2.5 border border-[var(--li-blue)] text-[var(--li-blue)] rounded-full text-sm font-semibold
+    hover:bg-[#E8F0FE] transition-all duration-200 cursor-pointer bg-transparent;
   }
-  .btn-danger {
-    @apply bg-red-500/10 text-red-400 font-medium px-5 py-2.5 rounded-lg border border-red-500/20 hover:bg-red-500/20 transition-all duration-200 text-sm;
+
+  .btn-ghost {
+    @apply px-4 py-2 text-[var(--li-text-secondary)] rounded-md text-sm font-medium
+    hover:bg-[var(--li-hover)] transition-all duration-200 cursor-pointer bg-transparent border-none;
   }
+
+  /* Input Fields */
   .input-field {
-    @apply w-full bg-dark-900 border border-white/[0.06] rounded-lg px-4 py-2.5 text-sm text-dark-100 placeholder-dark-200 focus:outline-none focus:border-matrix-500/50 focus:shadow-[0_0_0_3px_rgba(0,255,65,0.1)] transition-all duration-200;
+    @apply w-full px-4 py-3 bg-white border border-[var(--li-text-primary)] rounded-[4px] text-sm text-[var(--li-text-primary)]
+    placeholder:text-[var(--li-text-muted)] focus:outline-none focus:border-[var(--li-blue)] focus:ring-1 focus:ring-[var(--li-blue)]
+    transition-all duration-200;
   }
+  .input-field:hover { border-color: var(--li-text-primary); border-width: 1px; }
+
+  select.input-field {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23666' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    padding-right: 36px;
+  }
+
   .label {
-    @apply block text-sm font-medium text-dark-200 mb-1.5;
+    @apply block text-xs font-semibold text-[var(--li-text-secondary)] mb-1.5 uppercase tracking-wider;
   }
+
+  /* Badges */
   .badge {
-    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium;
+    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border border-[var(--li-border)];
   }
-  .sidebar-link {
-    @apply flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-dark-200 rounded-lg hover:bg-dark-700 hover:text-dark-100 transition-all duration-200;
+
+  /* Navigation */
+  .nav-item {
+    @apply flex items-center gap-3 px-4 py-3 text-sm font-semibold text-[var(--li-text-secondary)]
+    hover:bg-[var(--li-hover)] hover:text-[var(--li-text-primary)] transition-all duration-200 cursor-pointer 
+    border-l-4 border-transparent;
   }
-  .sidebar-link-active {
-    @apply sidebar-link bg-matrix-500/10 text-matrix-500 border-l-2 border-matrix-500;
+  .nav-item.active {
+    @apply bg-[var(--li-blue-light)] text-[var(--li-blue)] border-[var(--li-blue)];
   }
-  .stat-card {
-    @apply glass-card p-6 flex flex-col gap-2;
+
+  /* Animations */
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .animate-fadeIn { animation: fadeIn 0.3s ease-out forwards; }
+
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .animate-slideUp { animation: slideUp 0.4s ease-out forwards; }
+
+  /* Utilities */
+  .text-dark-200 { @apply text-[var(--li-text-secondary)]; }
+  .text-dark-300 { @apply text-[var(--li-text-muted)]; }
+  
+  /* Modal Overlay */
+  .modal-overlay {
+    @apply fixed inset-0 z-50 flex items-end sm:items-center justify-center;
+    background: rgba(0,0,0,0.6);
+  }
+  .modal-content {
+    @apply bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto m-4;
+  }
+
+  /* Hide scrollbar utility */
+  .hide-scrollbar::-webkit-scrollbar { display: none; }
+  .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+  /* LinkedIn Composer Special Styles */
+  .li-composer-avatar {
+    @apply w-12 h-12 rounded-full overflow-hidden flex items-center justify-center bg-[var(--li-blue-light)] text-[var(--li-blue)] font-bold shrink-0 shadow-inner border border-black/5;
+  }
+  
+  .li-composer textarea {
+    @apply focus:ring-0 text-[16px] leading-[1.5];
+  }
+
+  /* FullCalendar Mobile Optimization */
+  .fc {
+    @apply text-xs sm:text-sm;
+  }
+  .fc .fc-toolbar-title {
+    @apply text-base sm:text-lg font-bold;
+  }
+  .fc .fc-toolbar.fc-header-toolbar {
+    @apply flex-col sm:flex-row gap-2 sm:gap-0 mb-3 sm:mb-4;
+  }
+  .fc .fc-button {
+    @apply text-[10px] sm:text-xs py-1 sm:py-1.5 px-2 sm:px-3 !important;
+  }
+  .fc .fc-daygrid-day-number {
+    @apply p-1 text-[10px] sm:text-xs;
+  }
+  .fc .fc-event {
+    @apply text-[9px] sm:text-[10px] p-0.5 rounded-sm;
   }
 }
 
-@keyframes matrixRain {
-  0% { transform: translateY(-100%); opacity: 0; }
-  10% { opacity: 1; }
-  90% { opacity: 1; }
-  100% { transform: translateY(100vh); opacity: 0; }
+/* FullCalendar Customization */
+.fc {
+  --fc-border-color: var(--li-border);
+  --fc-button-bg-color: #ffffff;
+  --fc-button-border-color: var(--li-border);
+  --fc-button-hover-bg-color: var(--li-hover);
+  --fc-button-hover-border-color: var(--li-text-primary);
+  --fc-button-active-bg-color: var(--li-blue-light);
+  --fc-button-active-border-color: var(--li-blue);
+  --fc-today-bg-color: var(--li-blue-light);
+  font-family: inherit;
 }
-
-@keyframes pulse-glow {
-  0%, 100% { box-shadow: 0 0 5px rgba(0,255,65,0.2); }
-  50% { box-shadow: 0 0 20px rgba(0,255,65,0.4); }
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.animate-fadeIn {
-  animation: fadeIn 0.4s ease-out forwards;
-}
-
-.matrix-rain-char {
-  position: absolute;
-  color: #00ff41;
-  font-family: 'Courier New', monospace;
-  font-size: 14px;
-  opacity: 0;
-  animation: matrixRain linear infinite;
-  text-shadow: 0 0 10px rgba(0,255,65,0.5);
-}
+.fc .fc-toolbar-title { font-size: 1.1rem; font-weight: 600; color: var(--li-text-primary); }
+.fc .fc-button { padding: 6px 16px; border-radius: 20px; font-weight: 600; color: var(--li-text-secondary); text-transform: capitalize; border: 1px solid var(--li-border); }
+.fc .fc-button-active { color: var(--li-blue); }
+.fc .fc-daygrid-day:hover { background: var(--li-hover); cursor: pointer; }
+.fc .fc-event { border-radius: 4px; padding: 2px 4px; border: none; font-size: 0.75rem; transition: transform 0.1s; }
+.fc .fc-event:hover { transform: scale(1.02); }

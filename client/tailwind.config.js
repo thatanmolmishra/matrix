@@ -4,10 +4,40 @@ export default {
   theme: {
     extend: {
       colors: {
-        matrix: { 50:'#e6ffe9',100:'#b3ffbc',200:'#80ff8f',300:'#4dff62',400:'#1aff35',500:'#00ff41',600:'#00cc34',700:'#009927',800:'#00661a',900:'#00330d',950:'#0a0a0f' },
-        dark: { 50:'#f5f5f6',100:'#e4e4e7',200:'#a1a1aa',300:'#71717a',400:'#52525b',500:'#3f3f46',600:'#27272a',700:'#1a1a2e',800:'#12121a',900:'#0a0a0f' }
+        linkedin: {
+          50: '#e8f4fd',
+          100: '#cce5f7',
+          200: '#99cbef',
+          300: '#66b2e8',
+          400: '#3398e0',
+          500: '#0a66c2',
+          600: '#084e95',
+          700: '#063768',
+          800: '#04253e',
+          900: '#021424',
+        },
+        surface: {
+          50: '#ffffff',
+          100: '#f3f2ef',
+          200: '#eae6df',
+          300: '#ddd9d2',
+          400: '#c7c1ba',
+          500: '#b0a8a0',
+        },
+        text: {
+          primary: '#191919',
+          secondary: '#666666',
+          tertiary: '#00000099',
+          disabled: '#00000061',
+        }
       },
-      fontFamily: { sans: ['Inter','system-ui','sans-serif'] }
+      fontFamily: { sans: ['Inter','system-ui','sans-serif'] },
+      boxShadow: {
+        'card': '0 0 0 1px rgba(0,0,0,0.08), 0 2px 4px rgba(0,0,0,0.05)',
+        'card-hover': '0 0 0 1px rgba(0,0,0,0.08), 0 4px 12px rgba(0,0,0,0.1)',
+        'dropdown': '0 4px 12px rgba(0,0,0,0.15)',
+        'modal': '0 8px 30px rgba(0,0,0,0.12)',
+      }
     }
   },
   plugins: []

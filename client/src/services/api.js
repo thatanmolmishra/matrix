@@ -51,11 +51,20 @@ export const tags = {
 export const analytics = {
   getPerformance: (clientId) => api.get(`/analytics/performance/${clientId}`),
   addPerformance: (data) => api.post('/analytics/performance', data),
+  updatePerformance: (id, data) => api.put(`/analytics/performance/${id}`, data),
+  deletePerformance: (id) => api.delete(`/analytics/performance/${id}`),
   getPostAnalytics: (postId) => api.get(`/analytics/post/${postId}`),
   addPostAnalytics: (postId, data) => api.post(`/analytics/post/${postId}`, data),
   updatePostAnalytics: (id, data) => api.put(`/analytics/post-analytics/${id}`, data),
   getInsights: (clientId) => api.get(`/analytics/insights/${clientId}`),
-  getDashboardStats: () => api.get('/analytics/dashboard-stats'),
+  getDashboardStats: (clientId) => api.get('/analytics/dashboard-stats', { params: { client_id: clientId } }),
+};
+
+export const payments = {
+  getAll: (params) => api.get('/payments', { params }),
+  create: (data) => api.post('/payments', data),
+  update: (id, data) => api.put(`/payments/${id}`, data),
+  delete: (id) => api.delete(`/payments/${id}`),
 };
 
 export const contentLibrary = {

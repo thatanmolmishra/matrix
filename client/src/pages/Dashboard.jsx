@@ -1,87 +1,168 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { analytics, clients as clientsApi } from '../services/api';
-import { Users, FileText, TrendingUp, ListTodo, Bell, Calendar, ArrowUpRight, Zap } from 'lucide-react';
+import { useClient } from '../contexts/ClientContext';
+import { Users, FileText, TrendingUp, ListTodo, Bell, Calendar, ArrowUpRight, Wallet, CheckCircle2, ChevronRight, Activity, Briefcase, User } from 'lucide-react';
 import { format } from 'date-fns';
+import { Line } from 'react-chartjs-2';
+import {
+  Chart as ChartJS,
+  CategoryScale,
+  LinearScale,
+  PointElement,
+  LineElement,
+  Title,
+  Tooltip,
+  Filler,
+  Legend,
+} from 'chart.js';
+
+ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Title, Tooltip, Filler, Legend);
 
 export default function Dashboard() {
   const [stats, setStats] = useState(null);
+  const [clients, setClients] = useState([]);
   const [loading, setLoading] = useState(true);
+  const { selectedClientId, selectedClient } = useClient();
 
   useEffect(() => {
-    analytics.getDashboardStats().then(res => { setStats(res.data); setLoading(false); }).catch(() => setLoading(false));
-  }, []);
+    let isMounted = true;
+    setLoading(true);
+    
+    Promise.all([
+      analytics.getDashboardStats(selectedClientId),
+      clientsApi.getAll()
+    ]).then(([sRes, cRes]) => {
+      if (isMounted) {
+        setStats(sRes.data);
+        setClients(cRes.data);
+        setLoading(false);
+      }
+    }).catch(() => {
+      if (isMounted) setLoading(false);
+    });
 
-  if (loading) return <div className="flex items-center justify-center h-64"><div className="w-8 h-8 border-2 border-matrix-500 border-t-transparent rounded-full animate-spin" /></div>;
+    return () => { isMounted = false; };
+  }, [selectedClientId]);
 
-  const statCards = [
-    { label: 'Total Clients', value: stats?.totalClients || 0, icon: Users, color: 'text-blue-400', bg: 'bg-blue-500/10' },
-    { label: 'Posts This Month', value: stats?.postsThisMonth || 0, icon: FileText, color: 'text-matrix-500', bg: 'bg-matrix-500/10' },
-    { label: 'Total Followers', value: (stats?.totalFollowers || 0).toLocaleString(), icon: TrendingUp, color: 'text-emerald-400', bg: 'bg-emerald-500/10' },
-    { label: 'Pending Tasks', value: stats?.pendingTasks || 0, icon: ListTodo, color: 'text-amber-400', bg: 'bg-amber-500/10' },
-  ];
+  const chartData = useMemo(() => {
+    if (!stats?.impressionHistory || stats.impressionHistory.length === 0) return null;
+    return {
+      labels: stats.impressionHistory.map(h => h.date_to ? format(new Date(h.date_to), 'MMM d') : ''),
+      datasets: [{
+        fill: true,
+        label: 'Impressions',
+        data: stats.impressionHistory.map(h => parseInt(h.impressions || 0)),
+        borderColor: '#fff',
+        backgroundColor: 'rgba(255, 255, 255, 0.1)',
+        tension: 0.4,
+        pointRadius: 0,
+        pointHoverRadius: 4,
+        pointBackgroundColor: '#fff',
+        pointBorderColor: '#0A66C2',
+        pointBorderWidth: 2,
+      }],
+    };
+  }, [stats]);
+
+  const chartOptions = {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false }, tooltip: { backgroundColor: '#fff', titleColor: '#191919', bodyColor: '#191919', displayColors: false, padding: 8, titleFont: { size: 11 }, bodyFont: { size: 11 } } },
+    scales: { x: { display: false }, y: { display: false } },
+  };
+
+  if (loading) return <div className="flex items-center justify-center h-full min-h-[300px]"><div className="w-8 h-8 border-3 border-linkedin-500 border-t-transparent rounded-full animate-spin" /></div>;
+
+  const balance = stats?.paymentStats ? (stats.paymentStats.expected - stats.paymentStats.received) : 0;
 
   return (
-    <div className="space-y-6 animate-fadeIn">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-3xl font-black">
-            <span className="text-matrix-500 glow-text">Matrix</span> Overview
-          </h2>
-          <p className="text-dark-200 mt-1">Welcome back. Here's your command center.</p>
+    <div className="space-y-5 animate-fadeIn pb-8">
+      {/* Hero Banner — compact */}
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-linkedin-600 to-indigo-700 text-white p-6 lg:p-8 shadow-lg">
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="max-w-2xl">
+            <h2 className="text-2xl font-bold tracking-tight">Welcome Back, <span className="text-blue-200">Khushi</span> ✨</h2>
+            <p className="text-blue-100/70 mt-1.5 text-sm font-medium">{selectedClientId ? `Managing posts for ${selectedClient?.name}.` : `You're managing ${clients.length} clients.`}</p>
+            <div className="flex flex-wrap gap-3 mt-5">
+              <div className="bg-white/10 backdrop-blur-md rounded-xl px-4 py-2.5 border border-white/15">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-blue-100/50">Expected</p>
+                <p className="text-lg font-bold mt-0.5">₹{(stats?.paymentStats?.expected || 0).toLocaleString()}</p>
+              </div>
+              <div className="bg-emerald-500/20 backdrop-blur-md rounded-xl px-4 py-2.5 border border-emerald-400/25">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-100/50">Collected</p>
+                <p className="text-lg font-bold mt-0.5">₹{(stats?.paymentStats?.received || 0).toLocaleString()}</p>
+              </div>
+              <div className="bg-orange-500/20 backdrop-blur-md rounded-xl px-4 py-2.5 border border-orange-400/25">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-orange-100/50">Balance</p>
+                <p className="text-lg font-bold mt-0.5">₹{balance.toLocaleString()}</p>
+              </div>
+            </div>
+          </div>
+          <div className="flex-1 w-full max-w-xs h-24 lg:h-32 bg-white/5 backdrop-blur-sm rounded-2xl p-2 border border-white/10">{chartData && <Line data={chartData} options={chartOptions} />}</div>
         </div>
-        <Link to="/clients" className="btn-primary flex items-center gap-2"><Zap className="w-4 h-4" />Add Client</Link>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        {statCards.map((card, i) => (
-          <div key={i} className="glass-card-hover p-5 animate-fadeIn" style={{ animationDelay: `${i * 80}ms` }}>
+      {/* Stat Cards — compact */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {[
+          { label: 'Network', value: (stats?.totalFollowers || 0).toLocaleString(), icon: Users, color: 'text-blue-600', bg: 'bg-blue-50', sub: 'Total followers' },
+          { label: 'Posts', value: stats?.postsThisMonth || 0, icon: FileText, color: 'text-emerald-600', bg: 'bg-emerald-50', sub: 'This month' },
+          { label: 'Total Views', value: (stats?.impressionHistory?.reduce((a,c)=>a+c.impressions,0)||0).toLocaleString(), icon: Activity, color: 'text-indigo-600', bg: 'bg-indigo-50', sub: 'Last 30 days' },
+          { label: 'Tasks', value: stats?.pendingTasks || 0, icon: ListTodo, color: 'text-purple-600', bg: 'bg-purple-50', sub: 'Pending' },
+        ].map((card, i) => (
+          <div key={i} className="group card-hover p-4 bg-white border border-black/[0.05]">
             <div className="flex items-center justify-between mb-3">
-              <div className={`w-10 h-10 rounded-xl ${card.bg} flex items-center justify-center`}>
-                <card.icon className={`w-5 h-5 ${card.color}`} />
-              </div>
-              <ArrowUpRight className="w-4 h-4 text-dark-300" />
+              <div className={`w-9 h-9 rounded-xl ${card.bg} flex items-center justify-center group-hover:scale-110 transition-transform`}><card.icon className={`w-4 h-4 ${card.color}`} /></div>
+              <span className="text-[9px] font-semibold text-text-disabled uppercase tracking-wider">Live</span>
             </div>
-            <p className="text-2xl font-bold">{card.value}</p>
-            <p className="text-sm text-dark-200 mt-0.5">{card.label}</p>
+            <h4 className="text-2xl font-bold text-text-primary tracking-tight">{card.value}</h4>
+            <p className="text-xs font-medium text-text-secondary mt-0.5">{card.label}</p>
           </div>
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="glass-card p-5">
-          <h3 className="text-sm font-semibold text-dark-200 uppercase tracking-wider mb-4 flex items-center gap-2"><Calendar className="w-4 h-4 text-matrix-500" />Upcoming Posts</h3>
+      {/* Bottom Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="lg:col-span-2 card p-4 bg-white border border-black/[0.05]">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-sm font-semibold text-text-primary flex items-center gap-1.5"><Calendar className="w-4 h-4 text-linkedin-600" /> Upcoming Posts</h3>
+            <Link to="/posts" className="text-[11px] font-semibold text-linkedin-600 hover:underline">View All</Link>
+          </div>
           {(!stats?.upcomingPosts || stats.upcomingPosts.length === 0) ? (
-            <p className="text-dark-300 text-sm py-6 text-center">No upcoming posts scheduled</p>
+            <div className="py-8 text-center"><div className="w-10 h-10 bg-surface-50 rounded-full flex items-center justify-center mx-auto mb-2"><FileText className="w-5 h-5 text-text-disabled" /></div><p className="text-text-secondary text-xs font-medium">No events scheduled.</p></div>
           ) : (
             <div className="space-y-2">
-              {stats.upcomingPosts.map(post => (
-                <div key={post.id} className="flex items-center gap-3 p-3 rounded-lg bg-dark-900/50 hover:bg-dark-700/50 transition-colors">
-                  <div className="w-2 h-2 rounded-full bg-matrix-500 shadow-[0_0_6px_rgba(0,255,65,0.5)]" />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium truncate">{post.caption?.substring(0, 60) || 'Untitled'}</p>
-                    <p className="text-xs text-dark-200">{post.client_name}</p>
+              {stats.upcomingPosts.slice(0, 4).map(post => {
+                const client = clients.find(c => c.id === post.client_id);
+                return (
+                  <div key={post.id} className="group flex items-center gap-3 p-3 rounded-xl bg-surface-50 border border-transparent hover:border-black/5 hover:bg-white hover:shadow-sm transition-all">
+                    <div className="w-8 h-8 rounded-lg bg-white border border-black/5 flex items-center justify-center text-xs font-bold text-white overflow-hidden shrink-0" style={{ backgroundColor: client?.color || '#0a66c2' }}>
+                      {client?.profile_picture_url ? <img src={`http://localhost:3001${client.profile_picture_url}`} className="w-full h-full object-cover" /> : post.client_name?.[0]}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-semibold text-text-primary truncate">{post.caption || 'Untitled Post'}</p>
+                      <p className="text-[10px] text-text-secondary flex items-center gap-1 mt-0.5"><Briefcase className="w-2.5 h-2.5" /> {post.client_name}</p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="text-[11px] font-semibold text-text-primary">{post.scheduled_date ? format(new Date(post.scheduled_date), 'MMM d') : '-'}</p>
+                    </div>
                   </div>
-                  <span className="text-xs text-dark-200 shrink-0">{post.scheduled_date ? format(new Date(post.scheduled_date), 'MMM d') : '-'}</span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
-
-        <div className="glass-card p-5">
-          <h3 className="text-sm font-semibold text-dark-200 uppercase tracking-wider mb-4 flex items-center gap-2"><Bell className="w-4 h-4 text-amber-400" />Recent Alerts</h3>
+        <div className="card p-4 bg-white border border-black/[0.05]">
+          <h3 className="text-sm font-semibold text-text-primary mb-4 flex items-center gap-1.5"><Bell className="w-4 h-4 text-orange-500" /> Notifications</h3>
           {(!stats?.alerts || stats.alerts.length === 0) ? (
-            <p className="text-dark-300 text-sm py-6 text-center">All clear — no alerts</p>
+            <div className="py-8 text-center"><CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2 opacity-20" /><p className="text-text-secondary text-xs font-medium">All clear.</p></div>
           ) : (
-            <div className="space-y-2">
-              {stats.alerts.map(alert => (
-                <div key={alert.id} className="flex items-start gap-3 p-3 rounded-lg bg-dark-900/50">
-                  <div className="w-2 h-2 rounded-full bg-amber-400 mt-1.5 shrink-0" />
-                  <div>
-                    <p className="text-sm">{alert.message}</p>
-                    <p className="text-xs text-dark-200 mt-0.5">{alert.client_name}</p>
-                  </div>
+            <div className="space-y-3">
+              {stats.alerts.slice(0, 5).map(alert => (
+                <div key={alert.id} className="relative pl-4 py-0.5 border-l-2 border-orange-200">
+                  <div className="absolute top-1/2 -left-[4px] -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-orange-500" />
+                  <p className="text-xs font-semibold text-text-primary">{alert.message}</p>
+                  <p className="text-[10px] font-medium text-orange-600 mt-0.5">{alert.client_name}</p>
                 </div>
               ))}
             </div>

@@ -12,7 +12,16 @@ router.use(authenticate);
 router.get('/', async (req, res) => {
   try {
     const { client_id, status, tag_id, date_from, date_to } = req.query;
-    let query = `SELECT p.*, c.name as client_name, COALESCE(json_agg(json_build_object('id',t.id,'name',t.name,'color',t.color)) FILTER (WHERE t.id IS NOT NULL), '[]') as tags FROM posts p LEFT JOIN clients c ON p.client_id = c.id LEFT JOIN post_tags pt ON p.id = pt.post_id LEFT JOIN tags t ON pt.tag_id = t.id`;
+    let query = `
+      SELECT p.*, c.name as client_name, 
+        COALESCE(json_agg(DISTINCT jsonb_build_object('id',t.id,'name',t.name,'color',t.color)) FILTER (WHERE t.id IS NOT NULL), '[]') as tags,
+        COALESCE(json_agg(DISTINCT jsonb_build_object('id',pm.id,'media_url',pm.media_url,'media_filename',pm.media_filename)) FILTER (WHERE pm.id IS NOT NULL), '[]') as media
+      FROM posts p 
+      LEFT JOIN clients c ON p.client_id = c.id 
+      LEFT JOIN post_tags pt ON p.id = pt.post_id 
+      LEFT JOIN tags t ON pt.tag_id = t.id
+      LEFT JOIN post_media pm ON p.id = pm.post_id
+    `;
     const conditions = [];
     const params = [];
     if (client_id) { params.push(client_id); conditions.push(`p.client_id = $${params.length}`); }
@@ -32,50 +41,90 @@ router.get('/:id', async (req, res) => {
     const result = await pool.query(`SELECT p.*, c.name as client_name FROM posts p LEFT JOIN clients c ON p.client_id = c.id WHERE p.id = $1`, [req.params.id]);
     if (result.rows.length === 0) return res.status(404).json({ error: 'Post not found' });
     const tags = await pool.query(`SELECT t.* FROM tags t JOIN post_tags pt ON t.id = pt.tag_id WHERE pt.post_id = $1`, [req.params.id]);
-    res.json({ ...result.rows[0], tags: tags.rows });
+    const media = await pool.query(`SELECT * FROM post_media WHERE post_id = $1`, [req.params.id]);
+    res.json({ ...result.rows[0], tags: tags.rows, media: media.rows });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-router.post('/', upload.single('media'), async (req, res) => {
+router.post('/', upload.array('media', 10), async (req, res) => {
   try {
-    const { client_id, caption, scheduled_date, status, tags } = req.body;
-    const media_url = req.file ? `/uploads/${req.file.filename}` : null;
-    const media_filename = req.file ? req.file.originalname : null;
+    const { client_id, caption, status, tags, linkedin_post_url } = req.body;
+    let scheduled_date = req.body.scheduled_date;
+    if (!scheduled_date || scheduled_date.trim() === '') scheduled_date = null;
+    
+    // Create the base post
     const result = await pool.query(
-      `INSERT INTO posts (client_id, caption, media_url, media_filename, scheduled_date, status) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-      [client_id, caption, media_url, media_filename, scheduled_date, status || 'draft']
+      `INSERT INTO posts (client_id, caption, scheduled_date, status, linkedin_post_url) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+      [client_id, caption, scheduled_date, status || 'draft', linkedin_post_url || null]
     );
+    const postId = result.rows[0].id;
+
+    // Attach passed media Array
+    if (req.files && req.files.length > 0) {
+      for (const file of req.files) {
+        await pool.query(
+          `INSERT INTO post_media (post_id, media_url, media_filename) VALUES ($1, $2, $3)`,
+          [postId, `/uploads/${file.filename}`, file.originalname]
+        );
+      }
+    }
+
     if (tags) {
       const tagIds = JSON.parse(tags);
       for (const tid of tagIds) {
-        await pool.query(`INSERT INTO post_tags (post_id, tag_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [result.rows[0].id, tid]);
+        await pool.query(`INSERT INTO post_tags (post_id, tag_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [postId, tid]);
       }
     }
     res.status(201).json(result.rows[0]);
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-router.put('/:id', upload.single('media'), async (req, res) => {
+router.put('/:id', upload.array('media', 10), async (req, res) => {
   try {
-    const { client_id, caption, scheduled_date, status, tags } = req.body;
-    let query, params;
-    if (req.file) {
-      query = `UPDATE posts SET client_id=$1, caption=$2, media_url=$3, media_filename=$4, scheduled_date=$5, status=$6, updated_at=NOW() WHERE id=$7 RETURNING *`;
-      params = [client_id, caption, `/uploads/${req.file.filename}`, req.file.originalname, scheduled_date, status, req.params.id];
+    const { client_id, caption, status, tags, existing_media, linkedin_post_url } = req.body;
+    let scheduled_date = req.body.scheduled_date;
+    if (!scheduled_date || scheduled_date.trim() === '') scheduled_date = null;
+    const postId = req.params.id;
+    
+    // Update base post
+    const result = await pool.query(
+      `UPDATE posts SET client_id=$1, caption=$2, scheduled_date=$3, status=$4, linkedin_post_url=$5, updated_at=NOW() WHERE id=$6 RETURNING *`,
+      [client_id, caption, scheduled_date, status, linkedin_post_url || null, postId]
+    );
+
+    // Delete removed media: Remove any post_media rows NOT included in the 'existing_media' arrays
+    if (existing_media) {
+      const retainedIds = JSON.parse(existing_media);
+      if (retainedIds.length > 0) {
+        const idList = retainedIds.map((_, i) => `$${i + 2}`).join(',');
+        await pool.query(`DELETE FROM post_media WHERE post_id = $1 AND id NOT IN (${idList})`, [postId, ...retainedIds]);
+      } else {
+        await pool.query(`DELETE FROM post_media WHERE post_id = $1`, [postId]);
+      }
     } else {
-      query = `UPDATE posts SET client_id=$1, caption=$2, scheduled_date=$3, status=$4, updated_at=NOW() WHERE id=$5 RETURNING *`;
-      params = [client_id, caption, scheduled_date, status, req.params.id];
+      await pool.query(`DELETE FROM post_media WHERE post_id = $1`, [postId]);
     }
-    const result = await pool.query(query, params);
-    if (tags) {
-      await pool.query(`DELETE FROM post_tags WHERE post_id = $1`, [req.params.id]);
-      const tagIds = JSON.parse(tags);
-      for (const tid of tagIds) {
-        await pool.query(`INSERT INTO post_tags (post_id, tag_id) VALUES ($1, $2)`, [req.params.id, tid]);
+
+    // Attach any newly uploaded files
+    if (req.files && req.files.length > 0) {
+      for (const file of req.files) {
+        await pool.query(
+          `INSERT INTO post_media (post_id, media_url, media_filename) VALUES ($1, $2, $3)`,
+          [postId, `/uploads/${file.filename}`, file.originalname]
+        );
       }
     }
+
+    if (tags) {
+      await pool.query(`DELETE FROM post_tags WHERE post_id = $1`, [postId]);
+      const tagIds = JSON.parse(tags);
+      for (const tid of tagIds) {
+        await pool.query(`INSERT INTO post_tags (post_id, tag_id) VALUES ($1, $2)`, [postId, tid]);
+      }
+    }
+    
     if (status === 'posted') {
-      await pool.query(`UPDATE posts SET posted_at = NOW() WHERE id = $1`, [req.params.id]);
+      await pool.query(`UPDATE posts SET posted_at = NOW() WHERE id = $1`, [postId]);
     }
     res.json(result.rows[0]);
   } catch (err) { res.status(500).json({ error: err.message }); }

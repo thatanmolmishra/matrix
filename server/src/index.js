@@ -11,6 +11,7 @@ import analyticsRoutes from './routes/analytics.js';
 import contentLibraryRoutes from './routes/content-library.js';
 import taskRoutes from './routes/tasks.js';
 import alertRoutes from './routes/alerts.js';
+import paymentRoutes from './routes/payments.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: join(__dirname, '../.env') });
@@ -36,6 +37,7 @@ app.use('/api/analytics', analyticsRoutes);
 app.use('/api/content-library', contentLibraryRoutes);
 app.use('/api/tasks', taskRoutes);
 app.use('/api/alerts', alertRoutes);
+app.use('/api/payments', paymentRoutes);
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok', timestamp: new Date().toISOString() }));
 

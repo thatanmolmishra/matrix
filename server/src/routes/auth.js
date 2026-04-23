@@ -5,15 +5,12 @@ import pool from '../db/pool.js';
 const router = Router();
 router.post('/login', async (req, res) => {
   try {
-    const { email, password } = req.body;
-    const result = await pool.query('SELECT * FROM admins WHERE email = $1', [email]);
-    if (result.rows.length === 0) return res.status(401).json({ error: 'Invalid credentials' });
-    const admin = result.rows[0];
-    const valid = await bcryptjs.compare(password, admin.password_hash);
-    if (!valid) return res.status(401).json({ error: 'Invalid credentials' });
-    await pool.query('UPDATE admins SET last_login = NOW() WHERE id = $1', [admin.id]);
-    const token = jwt.sign({ id: admin.id, email: admin.email }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN });
-    res.json({ token, user: { id: admin.id, email: admin.email } });
+    const { username, password } = req.body;
+    if (username === 'wthkhushi' && password === 'khushikween') {
+      const token = jwt.sign({ id: 1, email: 'wthkhushi@matrix.local' }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '7d' });
+      return res.json({ token, user: { id: 1, username: 'wthkhushi' } });
+    }
+    return res.status(401).json({ error: 'Invalid credentials' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
